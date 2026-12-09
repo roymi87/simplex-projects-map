@@ -24,6 +24,11 @@ WORLD_MERCATOR_PRJ = ('PROJCS["WGS_84_World_Mercator",GEOGCS["GCS_WGS_1984",DATU
                       'PARAMETER["central_meridian",0],PARAMETER["scale_factor",1],PARAMETER["false_easting",0],'
                       'PARAMETER["false_northing",0],UNIT["Meter",1]]')
 
+CASSINI_PRJ = ('PROJCS["Cassini_Soldner",GEOGCS["GCS_PALESTINE_1923",DATUM["D_PALESTINE_1923",SPHEROID["Clarke_1880_Benoit",6378300.789,293.4663155389802]],'
+               'PRIMEM["Greenwich",0],UNIT["Degree",0.017453292519943295]],PROJECTION["Cassini"],PARAMETER["central_meridian",35.2120805556],'
+               'PARAMETER["latitude_of_center",31.7340972222],PARAMETER["false_easting",170251.55],PARAMETER["false_northing",126867.91],'
+               'UNIT["Meter",1],PARAMETER["scale_factor",1.0]]')
+K_KARA_CASSINI = [(152584, 210480), (152584, 214198), (156770, 214198), (156770, 210480), (152584, 210480)]
 K_ONO = [(184721, 663150), (184742, 663282), (184952, 663578), (185958, 663829), (187660, 664236),
          (187587, 663455), (187720, 661698), (187557, 660018), (186935, 660123), (184721, 663150)]
 HAIFA = [(207160, 749662), (207054, 748421), (207773, 747515), (206891, 745962), (205947, 745130), (206393, 742836),
@@ -106,6 +111,17 @@ def test_parsers():
 
     g, _ = sync.read_aoi_files([{"name": "AOI_HOD_HASHARON.zip", "data": shp_zip("hh", [HOD_HASHARON_MERC], prj=WORLD_MERCATOR_PRJ)}])
     assert len(g) == 1 and near(centroid(g), (34.9, 32.15), 0.03), centroid(g)
+
+    # old Israeli grid (Palestine 1923 Cassini), as in k_kara3d.zip on the board: must land in Kafr Qara,
+    # not 1,000 km south (the EPSG:28193 look-alike)
+    g, _ = sync.read_aoi_files([{"name": "k_kara3d.zip", "data": shp_zip("k_kara3d", [K_KARA_CASSINI], prj=CASSINI_PRJ)}])
+    assert len(g) == 1 and near(centroid(g), (35.047, 32.505), 0.01), centroid(g)
+    g, _ = sync.read_aoi_files([{"name": "noprj_cassini.zip", "data": shp_zip("k_kara3d", [K_KARA_CASSINI], prj=None)}])
+    assert len(g) == 1 and near(centroid(g), (35.047, 32.505), 0.01), centroid(g)
+    plus_million = [(x, y + 1000000) for x, y in K_KARA_CASSINI]
+    g, _ = sync.read_aoi_files([{"name": "plus_million.zip", "data": shp_zip("k", [plus_million], prj=CASSINI_PRJ.replace("126867.91", "1126867.91"))}])
+    assert len(g) == 1 and near(centroid(g), (35.047, 32.505), 0.01), centroid(g)
+    assert not sync.in_known_area({"type": "Point", "coordinates": [35.06, 23.48]}) and sync.in_known_area({"type": "Point", "coordinates": [35.05, 32.5]})
 
     g, _ = sync.read_aoi_files([{"name": "noprj.zip", "data": shp_zip("usfia", [USFIA], prj=None)}])
     assert len(g) == 1 and near(centroid(g), (35.06, 32.72), 0.03), centroid(g)

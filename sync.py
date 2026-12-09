@@ -97,7 +97,16 @@ STATUS_COLORS = {
 OUTPUT_GEOJSON = os.path.join(BASE_DIR, "site", "data", "projects.geojson")
 CACHE_FILE = os.path.join(BASE_DIR, "cache", "aoi_cache.json")
 REPORT_FILE = os.path.join(BASE_DIR, "reports", "sync_report.csv")
-CACHE_VERSION = "v2"  # change to force every AOI to be parsed again
+CACHE_VERSION = "v3"  # change to force every AOI to be parsed again
+
+# Where projects are expected. A boundary outside all of these is flagged in the report,
+# since it usually means a wrong coordinate system in the AOI file. [min lon, min lat, max lon, max lat]
+KNOWN_AREAS = {
+    "Israel": [34.2, 29.4, 35.95, 33.4],
+    "Italy": [6.6, 35.4, 18.6, 47.1],
+    "USA": [-125, 24, -66, 49.5],
+    "Ecuador": [-81.2, -5.1, -75.1, 1.5],
+}
 
 # =============================================================================
 # monday API
@@ -265,14 +274,20 @@ warnings.filterwarnings("ignore", message="Declared file size")
 def crs_from_prj(prj_text):
     if not prj_text:
         return None
+    if re.search(r"Israel(i)?_TM|Israel_1993", prj_text, flags=re.I):
+        return ITM
+    # Old Israeli grid (Palestine 1923, Cassini). It comes in two variants that differ only by
+    # 1,000,000 m of false northing, so pick the variant by that parameter, never by a loose match.
+    if re.search(r"Palestine_1923", prj_text, flags=re.I) or (
+            re.search(r"Cassini", prj_text, flags=re.I) and "35.212" in prj_text):
+        m = re.search(r'false_northing"\s*,\s*(-?[\d.]+)', prj_text, flags=re.I)
+        return CRS.from_epsg(28193 if m and float(m.group(1)) > 500000 else 28191)
     try:
         crs = CRS.from_wkt(prj_text)
     except Exception:
         return None
-    if re.search(r"Israel(i)?_TM|Israel_1993", prj_text, flags=re.I):
-        return ITM
     try:
-        epsg = crs.to_epsg(min_confidence=25)
+        epsg = crs.to_epsg(min_confidence=70)  # a loose match can pick a look-alike grid
         if epsg:
             return CRS.from_epsg(epsg)
     except Exception:
@@ -479,6 +494,11 @@ def build_boundary(geoms):
     return geojson, round(area_km2, 2)
 
 
+def in_known_area(geometry):
+    c = shape(geometry).centroid
+    return any(b[0] <= c.x <= b[2] and b[1] <= c.y <= b[3] for b in KNOWN_AREAS.values())
+
+
 # =============================================================================
 # Cache + downloads
 # =============================================================================
@@ -532,6 +552,9 @@ def resolve_boundaries(projects, cache):
             notes += ["%s: larger than %d MB, skipped" % (f["name"], MAX_AOI_FILE_MB)
                       for f in p["files"] if f["id"] in blobs and blobs[f["id"]] is None]
             geometry, area = build_boundary(geoms)
+            if geometry and not in_known_area(geometry):
+                notes.append("boundary lies outside %s: check the AOI's coordinate system" % ", ".join(KNOWN_AREAS))
+                print("  outside known areas: %s (%s)" % (p["id"], p["name"]))
         except Exception as e:  # one broken boundary must not stop the whole sync
             print("  boundary failed for %s (%s): %s" % (p["id"], p["name"], e))
             geometry, area, notes = None, 0.0, ["boundary could not be built: %s" % e]
