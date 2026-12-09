@@ -244,9 +244,15 @@ def test_end_to_end():
     ]
     downloads = []
 
+    archive = [
+        raw(21, "הוד השרון 2023", "Ready to Delivery", "New Flight", "Oblique, 3Dsim", "", "", "2023-03-28", "", "2023-07-11", [("a9", "AOI_HOD.zip")]),
+        raw(22, "הוד השרון 2023", "Ready to Delivery", "New Flight", "Oblique, 3Dsim", "", "", "2023-03-28", "", "2023-07-11", [("a9", "AOI_HOD.zip")]),
+    ]
+
     def fake_gql(query, variables=None, retries=4):
         if "items_page" in query:
-            return {"boards": [{"items_page": {"cursor": None, "items": board}}]}
+            rows = board if variables["board"] == ["4762701524"] else archive
+            return {"boards": [{"items_page": {"cursor": None, "items": rows}}]}
         return {"assets": [{"id": a, "name": a, "file_size": len(blobs[a]), "public_url": "mem://" + a} for a in variables["ids"]]}
 
     class FakeResponse:
@@ -271,7 +277,10 @@ def test_end_to_end():
     out = json.load(open(sync.OUTPUT_GEOJSON, encoding="utf-8"))
     by_name = {f["properties"]["name"]: f for f in out["features"]}
     assert sorted(by_name) == sorted(["קריית אונו - צילומים 2026", "חיפה 2025", "איטליה 2025 - Urbino East", "עספיא 2025",
-                                      "מועצה אזורית גזר 2025"]), sorted(by_name)
+                                      "מועצה אזורית גזר 2025", "הוד השרון 2023"]), sorted(by_name)
+    hod = by_name["הוד השרון 2023"]["properties"]
+    assert hod["products"] == ["Oblique", "3D"] and hod["order"] == "2023-03-28", hod
+    assert hod["url"].endswith("/boards/9936151051/pulses/21") and hod["board"] == "Projects Main Board - Archive", hod
     ono = by_name["קריית אונו - צילומים 2026"]["properties"]
     assert ono["products"] == ["3D", "Orthophoto", "Oblique"] and ono["extra"] == ["True Ortho"]
     assert ono["order"] == "2026-09-03" and ono["submitted"] == "2026-11-25" and ono["status"] == "Ready to Delivery"

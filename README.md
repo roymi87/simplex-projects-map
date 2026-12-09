@@ -1,6 +1,7 @@
 # Simplex projects map
 
-A web map of the projects on the monday **Projects Main Board**. Each project is drawn
+A web map of the projects on the monday **Projects Main Board** and its **Archive** board
+(list in `BOARDS` at the top of `sync.py`). Each project is drawn
 from its AOI boundary and shows its Project General Status, products, the date it
 entered as an order and the date it was submitted.
 

@@ -38,7 +38,12 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # False = full sync. The GitHub workflow sets DRY_RUN=0.
 DRY_RUN = os.environ.get("DRY_RUN", "1") != "0"
 
-BOARD_ID = 4762701524
+# Boards to read. Both must have the same column ids (listed below).
+# A column a board does not have is simply treated as empty.
+BOARDS = [
+    {"id": 4762701524, "name": "Projects Main Board"},
+    {"id": 9936151051, "name": "Projects Main Board - Archive"},
+]
 MONDAY_API_URL = "https://api.monday.com/v2"
 MONDAY_ITEM_URL = "https://simplexmapping.monday.com/boards/{board}/pulses/{item}"
 # Token: environment variable MONDAY_TOKEN, or a monday_token.txt file next to this script.
@@ -55,6 +60,9 @@ COL_ORDER_DATE_FALLBACK = "date_1"    # Order Date
 COL_SUBMIT_DATE = "date_mkxwp899"     # תאריך הגשת ההזמנה
 COL_SUBMIT_DATE_FALLBACK = "date2"    # DP Delivery Date
 COL_AOI = "files"                     # AOI
+
+# Product labels that mean the same product on different boards
+PRODUCT_ALIASES = {"3Dsim": "3D"}
 
 # Display rules
 EXCLUDED_STATUSES = ["Flight Pipeline", "Pending Order"]
@@ -148,22 +156,31 @@ def gql(query, variables=None, retries=4):
 def fetch_items():
     cols = [COL_STATUS, COL_NEW_OR_EXIST, COL_PRODUCTS, COL_EXTRA_PRODUCTS, COL_ORDER_DATE,
             COL_ORDER_DATE_FALLBACK, COL_SUBMIT_DATE, COL_SUBMIT_DATE_FALLBACK, COL_AOI]
-    raw, cursor = [], None
-    while True:
-        page = gql(ITEMS_QUERY, {"board": [str(BOARD_ID)], "cursor": cursor, "cols": cols})
-        page = page["boards"][0]["items_page"]
-        raw += page["items"]
-        cursor = page["cursor"]
-        if not cursor:
-            break
-    return [parse_item(it) for it in raw]
+    items = []
+    for board in BOARDS:
+        raw, cursor = [], None
+        while True:
+            page = gql(ITEMS_QUERY, {"board": [str(board["id"])], "cursor": cursor, "cols": cols})
+            page = page["boards"][0]["items_page"]
+            raw += page["items"]
+            cursor = page["cursor"]
+            if not cursor:
+                break
+        print("  %-32s %d items" % (board["name"], len(raw)))
+        items += [parse_item(it, board) for it in raw]
+    return items
 
 
 def split_labels(text):
-    return [p.strip() for p in (text or "").split(",") if p.strip()]
+    labels = []
+    for p in (text or "").split(","):
+        p = PRODUCT_ALIASES.get(p.strip(), p.strip())
+        if p and p not in labels:
+            labels.append(p)
+    return labels
 
 
-def parse_item(it):
+def parse_item(it, board):
     cv = {c["id"]: c for c in it["column_values"]}
 
     def text(col):
@@ -176,6 +193,8 @@ def parse_item(it):
             files.append({"id": str(asset["id"]), "name": f.get("name") or ""})
     return {
         "id": str(it["id"]),
+        "board_id": board["id"],
+        "board_name": board["name"],
         "name": it["name"].strip(),
         "created": it.get("created_at") or "",
         "status": text(COL_STATUS),
@@ -535,7 +554,8 @@ def build_feature(p, entry):
             "order": p["order"] or None,
             "submitted": p["submitted"] or None,
             "area_km2": entry["area_km2"],
-            "url": MONDAY_ITEM_URL.format(board=BOARD_ID, item=p["id"]),
+            "board": p["board_name"],
+            "url": MONDAY_ITEM_URL.format(board=p["board_id"], item=p["id"]),
         },
     }
 
@@ -544,10 +564,10 @@ def write_report(items, decisions):
     os.makedirs(os.path.dirname(REPORT_FILE), exist_ok=True)
     with open(REPORT_FILE, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["item id", "name", "result", "status", "new or exist", "order date", "AOI files", "notes"])
+        w.writerow(["board", "item id", "name", "result", "status", "new or exist", "order date", "AOI files", "notes"])
         for i in items:
             result, notes = decisions.get(i["id"], ("", ""))
-            w.writerow([i["id"], i["name"], result, i["status"], i["new_or_exist"], i["order"],
+            w.writerow([i["board_name"], i["id"], i["name"], result, i["status"], i["new_or_exist"], i["order"],
                         "; ".join(f["name"] for f in i["files"]), notes])
 
 
@@ -560,9 +580,9 @@ def summarize(decisions):
 
 
 def main():
-    print("Reading board %s ..." % BOARD_ID)
+    print("Reading monday boards ...")
     items = fetch_items()
-    print("%d items on the board" % len(items))
+    print("%d items in total" % len(items))
     shown, dropped = select_projects(items)
     decisions = {item_id: ("dropped: " + reason, "") for item_id, reason in dropped.items()}
 
@@ -593,7 +613,7 @@ def main():
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     collection = {
         "type": "FeatureCollection",
-        "meta": {"generated_at": now, "board_id": BOARD_ID, "status_colors": STATUS_COLORS},
+        "meta": {"generated_at": now, "boards": [b["id"] for b in BOARDS], "status_colors": STATUS_COLORS},
         "features": features,
     }
     save_json(OUTPUT_GEOJSON, collection)
