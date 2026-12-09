@@ -8,6 +8,8 @@ entered as an order and the date it was submitted.
 - `sync.py` reads the board, applies the rules below, extracts the boundary polygons
   and writes `site/data/projects.geojson`. It never changes anything on monday.
 - `site/index.html` is the map. It reloads the data every 5 minutes while open.
+  Its libraries (`site/vendor/`), fonts and logo (`site/assets/`) are served with the page, so only map tiles
+  come from outside (tile.openstreetmap.org, server.arcgisonline.com). Fonts: Assistant and Poppins (SIL OFL).
   Filters: order year, status and products (each a checklist with live counts) plus name search.
   Area check: draw a shape on the map or load a file (zipped shapefile, SHP with its PRJ,
   KML, KMZ, GeoJSON; drag and drop works) to list the projects that overlap it, with the
