@@ -3,3 +3,4 @@ site/data/projects.geojson
 reports/
 __pycache__/
 *.tmp
+.idea/
