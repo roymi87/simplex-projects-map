@@ -1,0 +1,5 @@
+monday_token.txt
+site/data/projects.geojson
+reports/
+__pycache__/
+*.tmp

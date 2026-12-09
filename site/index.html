@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>מפת הפרויקטים | Simplex</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Hebrew:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root {
+    --ink: #1b2433;
+    --muted: #63707f;
+    --paper: #f4f6f3;
+    --panel: #ffffff;
+    --line: #dde2db;
+    --accent: #0e7c86;
+    --accent-soft: #e3f1f2;
+    --panel-w: 384px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: "IBM Plex Sans Hebrew", "Segoe UI", Arial, sans-serif;
+    color: var(--ink); background: var(--paper);
+    font-size: 15px; line-height: 1.45;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .app { display: grid; grid-template-columns: var(--panel-w) 1fr; height: 100%; }
+  .panel {
+    display: flex; flex-direction: column; min-height: 0;
+    background: var(--panel); border-inline-end: 1px solid var(--line);
+  }
+  .panel-head { padding: 18px 20px 10px; }
+  .panel-head h1 { margin: 0; font-size: 23px; font-weight: 600; letter-spacing: -0.01em; }
+  .panel-head p { margin: 3px 0 0; color: var(--muted); font-size: 13.5px; }
+  #summary strong { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* search + filters */
+  .controls { padding: 0 20px 12px; }
+  .controls input[type="search"] {
+    width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper);
+  }
+  .controls input::placeholder { color: #8a94a0; }
+  .facets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+  .facet {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0;
+    padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
+    cursor: pointer; font-size: 13.5px;
+  }
+  .facet span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .facet::after {
+    content: ""; flex: none; border: 4px solid transparent; border-top-color: currentColor; margin-top: 4px; opacity: .6;
+  }
+  .facet.on { border-color: var(--accent); background: var(--accent-soft); color: #0a5c64; font-weight: 500; }
+  .facet[aria-expanded="true"] { border-color: var(--accent); }
+  .badge {
+    flex: none; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff;
+    font-size: 11.5px; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums;
+  }
+  .active { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .tag-x {
+    display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px 2px 6px; border: 0; border-radius: 999px;
+    background: var(--accent-soft); color: #0a5c64; cursor: pointer; font-size: 12.5px;
+  }
+  .tag-x::after { content: "×"; font-size: 15px; line-height: 1; }
+  .tag-x:hover { background: #cfe6e8; }
+  .link { padding: 0; border: 0; background: none; cursor: pointer; color: var(--accent); text-decoration: underline; font-size: 13px; }
+
+  .pop {
+    position: fixed; z-index: 2000; display: flex; flex-direction: column; max-height: min(430px, 70vh);
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 28px rgba(27, 36, 51, .22);
+  }
+  .pop input[type="search"] { margin: 10px 12px 4px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
+  .opts { overflow-y: auto; padding: 4px 0; }
+  .opt { display: flex; align-items: center; gap: 8px; padding: 6px 12px; cursor: pointer; font-size: 14px; }
+  .opt:hover { background: var(--paper); }
+  .opt input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); flex: none; }
+  .opt .n { margin-inline-start: auto; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .opt.zero { color: #9aa3ad; }
+  .pop-foot { display: flex; justify-content: space-between; padding: 8px 12px; border-top: 1px solid var(--line); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; border: 1px solid rgba(27, 36, 51, .25); }
+
+  /* area check */
+  .area { padding: 10px 20px; border-block: 1px solid var(--line); background: var(--paper); }
+  .area-row { display: flex; align-items: center; gap: 8px; }
+  .area-row > span { margin-inline-end: auto; font-weight: 500; }
+  .area small { display: block; margin-top: 4px; font-weight: 400; color: var(--muted); font-size: 12.5px; }
+  .btn {
+    flex: none; padding: 6px 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
+    cursor: pointer; font-size: 13px;
+  }
+  .btn:hover { border-color: #b9c1b8; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .area-msg { margin: 8px 0 0; color: #a13c2a; font-size: 13px; }
+
+  .list-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 20px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px;
+  }
+  .list-head select { padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-size: 13px; }
+  .list { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+  .row {
+    display: block; width: 100%; text-align: start; padding: 10px 20px;
+    border: 0; border-bottom: 1px solid var(--line); background: none; cursor: pointer;
+  }
+  .row:hover { background: var(--paper); }
+  .row[aria-current="true"] { background: var(--accent-soft); box-shadow: inset -3px 0 0 var(--accent); }
+  .row .top { display: flex; width: 100%; gap: 10px; align-items: baseline; }
+  .row .name { font-weight: 500; }
+  .row .pct { margin-right: auto; font-weight: 600; font-variant-numeric: tabular-nums; direction: ltr; }
+  .row .meta { display: flex; width: 100%; align-items: center; gap: 6px; margin-top: 2px; color: var(--muted); font-size: 12.5px; }
+  .row .meta time { margin-right: auto; font-variant-numeric: tabular-nums; direction: ltr; }
+  .bar { display: block; width: 100%; height: 3px; margin-top: 7px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  .empty { padding: 28px 20px; color: var(--muted); }
+  .empty .link { display: block; margin-top: 10px; }
+
+  /* map */
+  .map-wrap { position: relative; min-width: 0; }
+  #map { position: absolute; inset: 0; direction: ltr; background: #e8ece6; }
+  #map.hit { cursor: pointer; }
+  #map.drawing { cursor: crosshair; }
+  .leaflet-container { font: inherit; }
+  .map-btn {
+    position: absolute; z-index: 500; top: 12px; inset-inline-start: 12px;
+    padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
+    cursor: pointer; font-size: 13px; box-shadow: 0 1px 4px rgba(27, 36, 51, .18);
+  }
+  #toggle-panel { display: none; }
+  .draw-bar {
+    position: absolute; z-index: 650; top: 12px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 10px; max-width: calc(100% - 24px);
+    padding: 8px 10px 8px 14px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 13.5px;
+    box-shadow: 0 4px 16px rgba(27, 36, 51, .3);
+  }
+  .draw-bar .btn { border-color: transparent; color: var(--ink); }
+
+  .detail {
+    position: absolute; z-index: 600; bottom: 22px; left: 14px; width: min(350px, calc(100% - 28px));
+    background: var(--panel); border-radius: 8px; border-top: 4px solid var(--status, var(--line));
+    box-shadow: 0 6px 24px rgba(27, 36, 51, .22); padding: 14px 16px 16px;
+  }
+  .detail h2 { margin: 0 0 6px; padding-inline-end: 28px; font-size: 17px; font-weight: 600; line-height: 1.3; }
+  .detail .close {
+    position: absolute; top: 8px; inset-inline-end: 8px; width: 28px; height: 28px;
+    border: 0; border-radius: 6px; background: none; cursor: pointer; font-size: 18px; line-height: 1; color: var(--muted);
+  }
+  .detail .close:hover { background: var(--paper); }
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 8px; border-radius: 999px;
+    background: var(--paper); font-size: 13px; direction: ltr;
+  }
+  .detail dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 12px 0 14px; }
+  .detail dt { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .detail dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; }
+  .tag { padding: 1px 8px; border-radius: 4px; background: var(--accent-soft); font-size: 13px; }
+  .tag.extra { background: var(--paper); border: 1px solid var(--line); }
+  .detail a { color: var(--accent); font-weight: 500; }
+
+  .pick { direction: rtl; min-width: 220px; }
+  .pick p { margin: 0 0 6px; color: var(--muted); font-size: 12.5px; }
+  .pick button {
+    display: flex; align-items: center; gap: 6px; width: 100%; text-align: start;
+    padding: 5px 4px; border: 0; background: none; cursor: pointer; font-size: 13.5px;
+  }
+  .pick button:hover { background: var(--paper); }
+  .leaflet-tooltip.name-tip { direction: rtl; font-size: 13px; border-color: var(--line); color: var(--ink); }
+  .notice {
+    position: absolute; z-index: 700; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    max-width: 320px; padding: 16px 18px; border-radius: 8px; background: var(--panel);
+    box-shadow: 0 6px 24px rgba(27, 36, 51, .22); text-align: center;
+  }
+
+  @media (max-width: 800px) {
+    .app { grid-template-columns: 1fr; }
+    .panel {
+      position: fixed; inset: 0 0 auto 0; z-index: 1100; max-height: 82vh;
+      transform: translateY(-105%); transition: transform .2s ease; box-shadow: 0 8px 24px rgba(27, 36, 51, .25);
+    }
+    body.panel-open .panel { transform: none; }
+    #toggle-panel { display: block; z-index: 1150; position: fixed; inset-inline-start: auto; inset-inline-end: 12px; }
+    .panel-head { padding-inline-end: 120px; }
+    .leaflet-top.leaflet-left { top: 44px; }
+    .draw-bar { top: 56px; }
+    .detail { bottom: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .panel { transition: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="panel" aria-label="רשימת פרויקטים וסינון">
+    <div class="panel-head">
+      <h1>מפת הפרויקטים</h1>
+      <p id="summary">טוען פרויקטים…</p>
+      <p id="updated"></p>
+    </div>
+
+    <div class="controls">
+      <input id="search" type="search" placeholder="חיפוש לפי שם פרויקט" aria-label="חיפוש לפי שם פרויקט" autocomplete="off">
+      <div class="facets" id="facets"></div>
+      <div class="active" id="active" hidden></div>
+    </div>
+
+    <div class="area">
+      <div id="area-idle">
+        <div class="area-row">
+          <span>בדיקת שטח</span>
+          <button class="btn" id="draw">ציור על המפה</button>
+          <button class="btn" id="upload">טעינת קובץ</button>
+          <input type="file" id="file" hidden multiple accept=".zip,.kmz,.kml,.geojson,.json,.shp,.shx,.prj,.dbf,.cpg">
+        </div>
+        <small>מסמנים אזור ומקבלים את הפרויקטים שחופפים לו, עם אחוז הכיסוי.</small>
+      </div>
+      <div class="area-row" id="area-on" hidden>
+        <span id="area-text"></span>
+        <button class="btn" id="area-clear">הסרת השטח</button>
+      </div>
+      <p class="area-msg" id="area-msg" hidden></p>
+    </div>
+
+    <div class="list-head">
+      <label for="sort">מיון הרשימה</label>
+      <select id="sort"></select>
+    </div>
+    <ol class="list" id="list"></ol>
+  </aside>
+
+  <div class="map-wrap">
+    <div id="map" aria-label="מפה"></div>
+    <button class="map-btn" id="fit">התמקדות בפרויקטים המוצגים</button>
+    <button class="map-btn" id="toggle-panel" aria-expanded="false">רשימה וסינון</button>
+    <div class="draw-bar" id="draw-bar" hidden>
+      <span>לחצו על המפה כדי לסמן את גבול השטח. לחיצה כפולה מסיימת.</span>
+      <button class="btn" id="draw-done">סיום</button>
+      <button class="btn" id="draw-cancel">ביטול</button>
+    </div>
+    <section class="detail" id="detail" hidden aria-live="polite"></section>
+    <div class="notice" id="notice" hidden></div>
+  </div>
+</div>
+<div class="pop" id="pop" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/polygon-clipping@0.15.7/dist/polygon-clipping.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/proj4@2.23.0/dist/proj4.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.2/dist/jszip.min.js"></script>
+<script>
+(function () {
+  "use strict";
+  var DATA_URL = "data/projects.geojson";
+  var REFRESH_MINUTES = 5;
+  var NO_DATE = "ללא תאריך";
+  var NO_STATUS = "ללא סטטוס";
+  var FALLBACK_COLOR = "#9aa3ad";
+  var DRAW_HINT = "לחצו על המפה כדי לסמן את גבול השטח. לחיצה כפולה מסיימת.";
+  // Israeli TM Grid (EPSG:2039), with the datum shift to WGS84
+  var ITM = "+proj=tmerc +lat_0=31.7343936111111 +lon_0=35.2045169444444 +k=1.0000067 +x_0=219529.584 +y_0=626907.39 " +
+            "+ellps=GRS80 +towgs84=23.772,17.49,17.859,-0.3132,-1.85274,1.67299,-5.4262 +units=m +no_defs";
+
+  var features = [];          // all projects, largest first
+  var statusColors = {};
+  var generatedAt = null;
+  var selectedId = null;
+  var filters = { text: "", year: new Set(), status: new Set(), product: new Set() };
+  var sortMode = "order";
+  var area = null;            // active area check: { geom, m2, bbox, results: Map(id -> {ofShape, ofProject, inter}), layer }
+  var draw = null;            // drawing in progress: { pts, line, dots }
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ---------- small helpers ----------
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === "text") node.textContent = attrs[k];
+      else if (k === "onclick") node.addEventListener("click", attrs[k]);
+      else if (attrs[k] !== null && attrs[k] !== undefined) node.setAttribute(k, attrs[k]);
+    });
+    (children || []).forEach(function (c) { if (c) node.appendChild(c); });
+    return node;
+  }
+  function fmtDate(iso) {
+    if (!iso) return "לא הוזן";
+    var p = iso.split("-");
+    return p[2] + "." + p[1] + "." + p[0];
+  }
+  function fmtPct(v) {
+    var p = v * 100;
+    if (p >= 99.5) return "100%";
+    if (p < 1) return "<1%";
+    return Math.round(p) + "%";
+  }
+  function fmtKm2(m2) { return (m2 / 1e6).toLocaleString("he-IL", { maximumFractionDigits: m2 < 1e7 ? 2 : 1 }) + " קמ\"ר"; }
+  function statusOf(p) { return p.status || NO_STATUS; }
+  function colorOf(status) { return statusColors[status] || FALLBACK_COLOR; }
+  function dot(status) { var d = el("span", { class: "dot" }); d.style.background = colorOf(status); return d; }
+  function yearOf(p) { return p.order ? p.order.slice(0, 4) : NO_DATE; }
+  function allProducts(p) { return p.products.concat(p.extra); }
+
+  var FACETS = [
+    { key: "year", label: "שנת הזמנה", get: function (p) { return [yearOf(p)]; } },
+    { key: "status", label: "סטטוס", get: function (p) { return [statusOf(p)]; }, dot: true },
+    { key: "product", label: "מוצרים", get: allProducts, search: true }
+  ];
+
+  // ---------- geometry ----------
+  function polygons(g) { return g.type === "Polygon" ? [g.coordinates] : g.coordinates; }
+  function ringContains(ring, x, y) {
+    var inside = false;
+    for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      var xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  function multiContains(multi, x, y) {
+    return multi.some(function (rings) {
+      if (!ringContains(rings[0], x, y)) return false;
+      for (var h = 1; h < rings.length; h++) if (ringContains(rings[h], x, y)) return false;
+      return true;
+    });
+  }
+  function multiBbox(multi) {
+    var b = [Infinity, Infinity, -Infinity, -Infinity];
+    multi.forEach(function (rings) {
+      rings[0].forEach(function (p) {
+        if (p[0] < b[0]) b[0] = p[0]; if (p[1] < b[1]) b[1] = p[1];
+        if (p[0] > b[2]) b[2] = p[0]; if (p[1] > b[3]) b[3] = p[1];
+      });
+    });
+    return b;
+  }
+  function bboxOverlap(a, b) { return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1]; }
+  // area of lon/lat rings on the sphere, in square metres
+  function ringArea(c) {
+    var total = 0, n = c.length, rad = Math.PI / 180;
+    if (n < 3) return 0;
+    for (var i = 0; i < n; i++) {
+      var a = c[i], b = c[(i + 1) % n];
+      total += (b[0] - a[0]) * rad * (2 + Math.sin(a[1] * rad) + Math.sin(b[1] * rad));
+    }
+    return Math.abs(total * 6378137 * 6378137 / 2);
+  }
+  function multiArea(multi) {
+    return multi.reduce(function (sum, rings) {
+      var a = ringArea(rings[0]);
+      for (var h = 1; h < rings.length; h++) a -= ringArea(rings[h]);
+      return sum + Math.max(a, 0);
+    }, 0);
+  }
+
+  // ---------- map ----------
+  var map = L.map("map", { preferCanvas: true, zoomControl: false }).setView([31.6, 35.0], 8);
+  L.control.zoom({ position: "bottomright" }).addTo(map);
+  map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
+  var streets = L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+    maxZoom: 20, subdomains: "abcd",
+    attribution: "&copy; OpenStreetMap contributors &copy; CARTO"
+  }).addTo(map);
+  var imagery = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 19, attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics"
+  });
+  L.control.layers({ "מפה": streets, "תצלום אוויר": imagery }, null, { position: "topleft", collapsed: false }).addTo(map);
+  var group = L.layerGroup().addTo(map);
+  var tip = L.tooltip({ className: "name-tip", direction: "top", offset: [0, -6] });
+
+  function styleOf(f) {
+    var c = colorOf(f.properties.status), on = f.properties.id === selectedId;
+    return on
+      ? { color: "#1b2433", weight: 3, fillColor: c, fillOpacity: 0.5 }
+      : { color: c, weight: 1.6, fillColor: c, fillOpacity: 0.22 };
+  }
+  function hitsAt(latlng) {
+    return features.filter(function (f) {
+      var b = f.bbox, x = latlng.lng, y = latlng.lat;
+      return f.visible && x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3] && multiContains(f.multi, x, y);
+    }).sort(function (a, b) { return a.m2 - b.m2; });
+  }
+
+  var moveQueued = false;
+  map.on("mousemove", function (e) {
+    if (draw) { redrawDraw(e.latlng); return; }
+    if (moveQueued) return;
+    moveQueued = true;
+    requestAnimationFrame(function () {
+      moveQueued = false;
+      var hits = hitsAt(e.latlng);
+      $("map").classList.toggle("hit", hits.length > 0);
+      if (hits.length) {
+        var label = hits[0].properties.name + (hits.length > 1 ? "  (+" + (hits.length - 1) + ")" : "");
+        tip.setLatLng(e.latlng).setContent(label);
+        if (!map.hasLayer(tip)) tip.addTo(map);
+      } else if (map.hasLayer(tip)) {
+        map.removeLayer(tip);
+      }
+    });
+  });
+  map.on("mouseout", function () { if (map.hasLayer(tip)) map.removeLayer(tip); });
+  map.on("click", function (e) {
+    if (draw) return addDrawPoint(e);
+    var hits = hitsAt(e.latlng);
+    if (hits.length === 0) return select(null);
+    if (hits.length === 1) return select(hits[0].properties.id);
+    var box = el("div", { class: "pick" }, [el("p", { text: hits.length + " פרויקטים בנקודה הזו" })]);
+    hits.forEach(function (f) {
+      box.appendChild(el("button", { onclick: function () { map.closePopup(); select(f.properties.id); } },
+        [dot(f.properties.status), el("span", { text: f.properties.name })]));
+    });
+    L.popup({ maxHeight: 260 }).setLatLng(e.latlng).setContent(box).openOn(map);
+  });
+  map.on("dblclick", function () { if (draw) finishDraw(); });
+
+  // ---------- filters ----------
+  function matches(p, skipKey) {
+    if (filters.text && p.name.toLowerCase().indexOf(filters.text) === -1) return false;
+    return FACETS.every(function (fc) {
+      var chosen = filters[fc.key];
+      return fc.key === skipKey || !chosen.size || fc.get(p).some(function (v) { return chosen.has(v); });
+    });
+  }
+  function inArea(f) { return !area || area.results.has(f.properties.id); }
+  function activeCount() { return filters.year.size + filters.status.size + filters.product.size; }
+
+  // options of a filter, in a fixed order; count = projects each option would show given the other filters
+  function facetOptions(fc) {
+    var total = new Map(), now = new Map();
+    features.forEach(function (f) {
+      var live = matches(f.properties, fc.key) && inArea(f);
+      fc.get(f.properties).forEach(function (v) {
+        total.set(v, (total.get(v) || 0) + 1);
+        if (live) now.set(v, (now.get(v) || 0) + 1);
+      });
+    });
+    var values = Array.from(total.keys());
+    if (fc.key === "year") values.sort(function (a, b) { return (a === NO_DATE) - (b === NO_DATE) || b.localeCompare(a); });
+    else values.sort(function (a, b) { return total.get(b) - total.get(a) || a.localeCompare(b); });
+    return values.map(function (v) { return { value: v, count: now.get(v) || 0 }; });
+  }
+
+  function buildFacetButtons() {
+    var host = $("facets");
+    host.textContent = "";
+    FACETS.forEach(function (fc) {
+      var n = filters[fc.key].size;
+      var btn = el("button", { class: "facet" + (n ? " on" : ""), "aria-haspopup": "true", "aria-expanded": "false", "data-key": fc.key },
+        [el("span", { text: fc.label }), n ? el("span", { class: "badge", text: String(n) }) : null]);
+      btn.addEventListener("click", function () { if (openPop === fc.key) closePop(); else showPop(fc); });
+      host.appendChild(btn);
+    });
+    var tags = $("active");
+    tags.textContent = "";
+    FACETS.forEach(function (fc) {
+      filters[fc.key].forEach(function (v) {
+        tags.appendChild(el("button", { class: "tag-x", "aria-label": "הסרת הסינון " + v, onclick: function () {
+          filters[fc.key].delete(v); closePop(); apply();
+        } }, [el("span", { text: v, dir: "auto" })]));
+      });
+    });
+    if (activeCount()) tags.appendChild(el("button", { class: "link", text: "ניקוי הסינון", onclick: clearFilters }));
+    tags.hidden = activeCount() === 0;
+  }
+
+  var openPop = null;
+  function showPop(fc) {
+    closePop();
+    openPop = fc.key;
+    document.querySelector('.facet[data-key="' + fc.key + '"]').setAttribute("aria-expanded", "true");
+    var pop = $("pop"), opts = el("div", { class: "opts", role: "group", "aria-label": fc.label });
+    pop.textContent = "";
+    function fill(term) {
+      opts.textContent = "";
+      facetOptions(fc).forEach(function (o) {
+        if (term && o.value.toLowerCase().indexOf(term) === -1) return;
+        var box = el("input", { type: "checkbox" });
+        box.checked = filters[fc.key].has(o.value);
+        box.addEventListener("change", function () {
+          if (box.checked) filters[fc.key].add(o.value); else filters[fc.key].delete(o.value);
+          apply(true);
+          fill(term);
+        });
+        opts.appendChild(el("label", { class: "opt" + (o.count ? "" : " zero") },
+          [box, fc.dot ? dot(o.value) : null, el("span", { text: o.value, dir: "auto" }), el("span", { class: "n", text: String(o.count) })]));
+      });
+      if (!opts.children.length) opts.appendChild(el("div", { class: "opt zero", text: "אין אפשרות כזו" }));
+    }
+    if (fc.search) {
+      var q = el("input", { type: "search", placeholder: "חיפוש מוצר", "aria-label": "חיפוש מוצר" });
+      q.addEventListener("input", function () { fill(q.value.trim().toLowerCase()); });
+      pop.appendChild(q);
+    }
+    fill("");
+    pop.appendChild(opts);
+    pop.appendChild(el("div", { class: "pop-foot" }, [
+      el("button", { class: "link", text: "ניקוי הבחירה", onclick: function () { filters[fc.key].clear(); apply(true); fill(""); } }),
+      el("button", { class: "btn primary", text: "סגירה", onclick: closePop })
+    ]));
+    var host = $("facets").getBoundingClientRect();
+    pop.style.left = host.left + "px";
+    pop.style.width = host.width + "px";
+    pop.style.top = (host.bottom + 4) + "px";
+    pop.hidden = false;
+    var first = pop.querySelector("input");
+    if (first) first.focus();
+  }
+  function closePop() {
+    if (!openPop) return;
+    openPop = null;
+    $("pop").hidden = true;
+    buildFacetButtons();
+  }
+  document.addEventListener("mousedown", function (e) {
+    if (openPop && !$("pop").contains(e.target) && !e.target.closest(".facet")) closePop();
+  });
+  window.addEventListener("resize", closePop);
+
+  function clearFilters() {
+    filters.text = ""; filters.year.clear(); filters.status.clear(); filters.product.clear();
+    $("search").value = "";
+    closePop();
+    apply();
+  }
+
+  // ---------- list + map render ----------
+  var SORTS = {
+    order: { label: "תאריך הזמנה, מהחדש לישן", fn: function (a, b) { return (b.properties.order || "").localeCompare(a.properties.order || ""); } },
+    name: { label: "שם הפרויקט", fn: function (a, b) { return a.properties.name.localeCompare(b.properties.name, "he"); } },
+    size: { label: "שטח, מהגדול לקטן", fn: function (a, b) { return b.m2 - a.m2; } },
+    overlap: { label: "אחוז כיסוי של השטח שסימנת", fn: function (a, b) {
+      return area.results.get(b.properties.id).ofShape - area.results.get(a.properties.id).ofShape;
+    } }
+  };
+  function buildSort() {
+    var sel = $("sort");
+    sel.textContent = "";
+    Object.keys(SORTS).forEach(function (k) {
+      if (k === "overlap" && !area) return;
+      sel.appendChild(el("option", { value: k, text: SORTS[k].label }));
+    });
+    if (!area && sortMode === "overlap") sortMode = "order";
+    sel.value = sortMode;
+  }
+
+  function apply(keepPop) {
+    group.clearLayers();
+    var shown = [];
+    features.forEach(function (f) {
+      f.visible = matches(f.properties) && inArea(f);
+      if (f.visible) { shown.push(f); group.addLayer(f.layer); f.layer.setStyle(styleOf(f)); }
+    });
+    if (area) area.layer.eachLayer(function (l) { l.bringToFront(); });
+    if (selectedId && !shown.some(function (f) { return f.properties.id === selectedId; })) select(null, true);
+    if (!keepPop) buildFacetButtons();
+
+    var summary = $("summary");
+    summary.textContent = "";
+    summary.appendChild(document.createTextNode("מוצגים "));
+    summary.appendChild(el("strong", { text: String(shown.length) }));
+    summary.appendChild(document.createTextNode(" מתוך " + features.length + " פרויקטים"));
+    renderAreaText(shown);
+
+    var list = $("list");
+    list.textContent = "";
+    if (!shown.length) {
+      var why = !features.length ? "אין עדיין פרויקטים להצגה."
+        : area && !area.results.size ? "אין פרויקטים שחופפים לשטח שסימנת."
+        : "אין פרויקטים שמתאימים לסינון.";
+      list.appendChild(el("li", { class: "empty" }, [
+        el("span", { text: why }),
+        activeCount() || filters.text ? el("button", { class: "link", text: "ניקוי הסינון", onclick: clearFilters }) : null
+      ]));
+      return;
+    }
+    shown.slice().sort(SORTS[sortMode].fn).forEach(function (f) {
+      var p = f.properties, r = area && area.results.get(p.id);
+      var row = el("button", { class: "row", "data-id": p.id, "aria-current": String(p.id === selectedId) }, [
+        el("span", { class: "top" }, [el("span", { class: "name", text: p.name }),
+          r ? el("span", { class: "pct", text: fmtPct(r.ofShape), title: fmtPct(r.ofShape) + " מהשטח שסימנת, " + fmtPct(r.ofProject) + " משטח הפרויקט" }) : null]),
+        el("span", { class: "meta" }, [dot(p.status), el("span", { text: statusOf(p), dir: "auto" }),
+          p.order ? el("time", { datetime: p.order, text: fmtDate(p.order) }) : null])
+      ]);
+      if (r) {
+        var fill = el("i");
+        fill.style.width = Math.max(2, Math.min(100, r.ofShape * 100)) + "%";
+        row.appendChild(el("span", { class: "bar" }, [fill]));
+      }
+      row.addEventListener("click", function () { select(p.id, false, true); });
+      list.appendChild(el("li", {}, [row]));
+    });
+  }
+
+  function select(id, silent, zoom) {
+    var prev = selectedId;
+    selectedId = id;
+    features.forEach(function (f) {
+      if (f.properties.id === prev || f.properties.id === id) f.layer.setStyle(styleOf(f));
+    });
+    document.querySelectorAll(".row").forEach(function (r) {
+      r.setAttribute("aria-current", String(r.getAttribute("data-id") === id));
+    });
+    var f = features.find(function (x) { return x.properties.id === id; });
+    var card = $("detail");
+    if (!f) { card.hidden = true; return; }
+    f.layer.bringToFront();
+    if (area) area.layer.eachLayer(function (l) { l.bringToFront(); });
+    if (zoom) {
+      map.fitBounds([[f.bbox[1], f.bbox[0]], [f.bbox[3], f.bbox[2]]], { padding: [60, 60], maxZoom: 15 });
+      document.body.classList.remove("panel-open");
+    } else if (!silent) {
+      var row = document.querySelector('.row[data-id="' + id + '"]');
+      if (row) row.scrollIntoView({ block: "nearest" });
+    }
+    var p = f.properties, r = area && area.results.get(p.id);
+    function tags(values, cls) {
+      return el("span", { class: "tags" }, values.map(function (v) { return el("span", { class: "tag " + (cls || ""), text: v, dir: "auto" }); }));
+    }
+    card.style.setProperty("--status", colorOf(p.status));
+    card.textContent = "";
+    card.appendChild(el("button", { class: "close", "aria-label": "סגירה", text: "×", onclick: function () { select(null); } }));
+    card.appendChild(el("h2", { text: p.name }));
+    card.appendChild(el("span", { class: "status-pill" }, [dot(p.status), el("span", { text: statusOf(p) })]));
+    card.appendChild(el("dl", {}, [
+      el("dt", { text: "מוצרים" }), el("dd", {}, [p.products.length ? tags(p.products) : el("span", { text: "לא הוזנו" })]),
+      p.extra.length ? el("dt", { text: "מוצרים נוספים" }) : null, p.extra.length ? el("dd", {}, [tags(p.extra, "extra")]) : null,
+      el("dt", { text: "נכנס כהזמנה" }), el("dd", { text: fmtDate(p.order) }),
+      el("dt", { text: "הוגש" }), el("dd", { text: p.submitted ? fmtDate(p.submitted) : "טרם הוגש" }),
+      el("dt", { text: "שטח" }), el("dd", { text: fmtKm2(f.m2) }),
+      r ? el("dt", { text: "חפיפה" }) : null,
+      r ? el("dd", { text: fmtPct(r.ofShape) + " מהשטח שסימנת, " + fmtPct(r.ofProject) + " משטח הפרויקט" }) : null
+    ]));
+    card.appendChild(el("a", { href: p.url, target: "_blank", rel: "noopener", text: "פתיחת הפרויקט במאנדיי" }));
+    card.hidden = false;
+  }
+
+  // ---------- area check: which projects overlap a drawn or loaded shape ----------
+  function areaMessage(text) {
+    $("area-msg").textContent = text || "";
+    $("area-msg").hidden = !text;
+  }
+  function computeResults(geom, m2, bbox) {
+    var results = new Map();
+    features.forEach(function (f) {
+      if (!bboxOverlap(f.bbox, bbox)) return;
+      var inter;
+      try { inter = polygonClipping.intersection(f.multi, geom); } catch (e) { return; }
+      var a = multiArea(inter);
+      if (a / m2 < 0.0005 && a / f.m2 < 0.0005) return;   // touching edges only
+      results.set(f.properties.id, { ofShape: a / m2, ofProject: a / f.m2, inter: inter });
+    });
+    return results;
+  }
+  function setArea(multi) {
+    var geom;
+    try { geom = polygonClipping.union(multi); } catch (e) { geom = []; }
+    var m2 = multiArea(geom);
+    if (!m2) return areaMessage("לא ניתן לחשב את השטח הזה. נסו לסמן אותו מחדש.");
+    clearArea(true);
+    var bbox = multiBbox(geom);
+    area = { geom: geom, m2: m2, bbox: bbox, results: computeResults(geom, m2, bbox),
+      layer: L.geoJSON({ type: "MultiPolygon", coordinates: geom }, { interactive: false,
+        style: { color: "#1b2433", weight: 2.5, dashArray: "7 5", fillColor: "#1b2433", fillOpacity: 0.06 } }).addTo(map) };
+    areaMessage("");
+    sortMode = "overlap";
+    buildSort();
+    $("area-idle").hidden = true;
+    $("area-on").hidden = false;
+    select(null, true);
+    apply();
+    map.fitBounds([[bbox[1], bbox[0]], [bbox[3], bbox[2]]], { padding: [70, 70], maxZoom: 16 });
+  }
+  function clearArea(quiet) {
+    if (area) map.removeLayer(area.layer);
+    area = null;
+    $("area-idle").hidden = false;
+    $("area-on").hidden = true;
+    if (!quiet) { areaMessage(""); buildSort(); apply(); }
+  }
+  function renderAreaText(shown) {
+    if (!area) return;
+    var covered = 0;
+    if (shown.length) {
+      try {
+        var parts = shown.map(function (f) { return area.results.get(f.properties.id).inter; });
+        covered = multiArea(polygonClipping.union.apply(null, parts)) / area.m2;
+      } catch (e) { covered = Math.min(1, shown.reduce(function (s, f) { return Math.max(s, area.results.get(f.properties.id).ofShape); }, 0)); }
+    }
+    var host = $("area-text");
+    host.textContent = "";
+    host.appendChild(document.createTextNode(
+      shown.length === 0 ? "אין פרויקטים חופפים"
+      : shown.length === 1 ? "פרויקט אחד חופף, מכסה " + fmtPct(covered)
+      : shown.length + " פרויקטים חופפים, מכסים יחד " + fmtPct(covered)));
+    host.appendChild(el("small", { text: "השטח שסימנת: " + fmtKm2(area.m2) + (activeCount() || filters.text ? ". מתוך הפרויקטים המסוננים" : "") }));
+  }
+
+  // drawing
+  function startDraw() {
+    if (!window.polygonClipping) return areaMessage("רכיב החישוב לא נטען. רעננו את הדף ונסו שוב.");
+    closePop(); select(null); map.closePopup(); areaMessage("");
+    draw = { pts: [], line: L.polyline([], { color: "#1b2433", weight: 2, dashArray: "6 4", interactive: false }).addTo(map),
+             dots: L.layerGroup().addTo(map) };
+    map.doubleClickZoom.disable();
+    if (map.hasLayer(tip)) map.removeLayer(tip);
+    $("draw-bar").firstElementChild.textContent = DRAW_HINT;
+    $("map").classList.remove("hit");
+    $("map").classList.add("drawing");
+    $("draw-bar").hidden = false;
+    document.body.classList.remove("panel-open");
+  }
+  function addDrawPoint(e) {
+    var last = draw.pts[draw.pts.length - 1];
+    if (last && map.latLngToContainerPoint(last).distanceTo(e.containerPoint) < 4) return;  // second click of a double click
+    draw.pts.push(e.latlng);
+    $("draw-bar").firstElementChild.textContent = DRAW_HINT;
+    L.circleMarker(e.latlng, { radius: 4, color: "#1b2433", weight: 2, fillColor: "#fff", fillOpacity: 1, interactive: false }).addTo(draw.dots);
+    redrawDraw();
+  }
+  function redrawDraw(cursor) {
+    var pts = draw.pts.slice();
+    if (cursor) pts.push(cursor);
+    if (pts.length > 2) pts.push(pts[0]);
+    draw.line.setLatLngs(pts);
+  }
+  function endDraw() {
+    if (!draw) return;
+    map.removeLayer(draw.line); map.removeLayer(draw.dots);
+    draw = null;
+    setTimeout(function () { map.doubleClickZoom.enable(); }, 300);
+    $("map").classList.remove("drawing");
+    $("draw-bar").hidden = true;
+  }
+  function finishDraw() {
+    if (!draw) return;
+    if (draw.pts.length < 3) {         // keep drawing: a shape needs three points
+      $("draw-bar").firstElementChild.textContent = "סמנו לפחות שלוש נקודות, ואז סיימו.";
+      return;
+    }
+    var ring = draw.pts.map(function (p) { return [p.lng, p.lat]; });
+    ring.push(ring[0]);
+    endDraw();
+    setArea([[ring]]);
+  }
+
+  // files: zipped or loose shapefile, KML, KMZ, GeoJSON
+  function projector(prj, b) {
+    var itm = function (p) { return proj4(ITM, "WGS84", p); };
+    if (prj && /Israel(i)?_TM|Israel_1993/i.test(prj)) return itm;
+    if (prj) {
+      try { var conv = proj4(prj, "WGS84"); conv.forward([b[0], b[1]]); return function (p) { return conv.forward(p); }; } catch (e) { /* fall through */ }
+    }
+    if (b[0] >= -180 && b[2] <= 180 && b[1] >= -90 && b[3] <= 90) return function (p) { return p; };
+    if (b[0] > 100000 && b[2] < 300000 && b[1] > 350000 && b[3] < 850000) return itm;
+    throw new Error("crs");
+  }
+  function reproject(multi, prj) {
+    if (!multi.length) return multi;
+    var to = projector(prj, multiBbox(multi));
+    return multi.map(function (rings) {
+      return rings.map(function (ring) { return ring.map(function (p) { var q = to([p[0], p[1]]); return [q[0], q[1]]; }); });
+    });
+  }
+  function parseShp(buf) {
+    var dv = new DataView(buf), out = [], pos = 100;
+    var end = dv.getInt32(24, false) * 2;
+    if (end < 100 || end > buf.byteLength) end = buf.byteLength;
+    while (pos + 8 <= end) {
+      var len = dv.getInt32(pos + 4, false) * 2, rec = pos + 8;
+      pos = rec + len;
+      if (len < 44 || pos > buf.byteLength) continue;
+      var type = dv.getInt32(rec, true);
+      if (type !== 5 && type !== 15 && type !== 25) continue;
+      var nParts = dv.getInt32(rec + 36, true), nPts = dv.getInt32(rec + 40, true), ptsAt = rec + 44 + 4 * nParts;
+      var polys = [], holes = [];
+      for (var i = 0; i < nParts; i++) {
+        var from = dv.getInt32(rec + 44 + 4 * i, true), to = i + 1 < nParts ? dv.getInt32(rec + 48 + 4 * i, true) : nPts;
+        var ring = [], signed = 0;
+        for (var k = from; k < to; k++) ring.push([dv.getFloat64(ptsAt + 16 * k, true), dv.getFloat64(ptsAt + 16 * k + 8, true)]);
+        for (var m = 0; m + 1 < ring.length; m++) signed += (ring[m + 1][0] - ring[m][0]) * (ring[m + 1][1] + ring[m][1]);
+        if (ring.length < 4) continue;
+        if (signed >= 0) polys.push([ring]); else holes.push(ring);   // shapefile: outer rings run clockwise
+      }
+      if (!polys.length) polys = holes.map(function (h) { return [h]; });
+      else holes.forEach(function (h) {
+        var owner = polys.find(function (p) { return ringContains(p[0], h[0][0], h[0][1]); }) || polys[polys.length - 1];
+        owner.push(h);
+      });
+      out = out.concat(polys);
+    }
+    return out;
+  }
+  function parseKml(text) {
+    var doc = new DOMParser().parseFromString(text, "text/xml"), out = [];
+    function ring(node) {
+      var c = node && node.getElementsByTagNameNS("*", "coordinates")[0];
+      return c ? c.textContent.trim().split(/\s+/).map(function (t) { var v = t.split(","); return [parseFloat(v[0]), parseFloat(v[1])]; })
+                 .filter(function (p) { return isFinite(p[0]) && isFinite(p[1]); }) : [];
+    }
+    Array.from(doc.getElementsByTagNameNS("*", "Polygon")).forEach(function (poly) {
+      var outer = ring(poly.getElementsByTagNameNS("*", "outerBoundaryIs")[0]);
+      if (outer.length < 4) return;
+      var rings = [outer];
+      Array.from(poly.getElementsByTagNameNS("*", "innerBoundaryIs")).forEach(function (n) { var h = ring(n); if (h.length >= 4) rings.push(h); });
+      out.push(rings);
+    });
+    return out;
+  }
+  function parseGeojson(text) {
+    var doc = JSON.parse(text), out = [];
+    (function walk(g) {
+      if (!g) return;
+      if (g.type === "FeatureCollection") g.features.forEach(walk);
+      else if (g.type === "Feature") walk(g.geometry);
+      else if (g.type === "GeometryCollection") g.geometries.forEach(walk);
+      else if (g.type === "Polygon") out.push(g.coordinates);
+      else if (g.type === "MultiPolygon") out = out.concat(g.coordinates);
+    })(doc);
+    var crs = JSON.stringify(doc.crs || "");
+    return reproject(out, /2039/.test(crs) ? "Israel_TM_Grid" : null);
+  }
+  async function expandFiles(fileList) {
+    var flat = [];
+    async function add(name, buf, depth) {
+      var low = name.toLowerCase().split("/").pop();
+      if (/\.(zip|kmz)$/.test(low) && depth < 2) {
+        var zip = await JSZip.loadAsync(buf), names = Object.keys(zip.files).filter(function (n) { return !zip.files[n].dir; });
+        for (var i = 0; i < names.length; i++) await add(names[i], await zip.files[names[i]].async("arraybuffer"), depth + 1);
+      } else flat.push({ name: low, buf: buf });
+    }
+    for (var i = 0; i < fileList.length; i++) await add(fileList[i].name, await fileList[i].arrayBuffer(), 0);
+    return flat;
+  }
+  async function loadFiles(fileList) {
+    areaMessage("");
+    if (!window.polygonClipping || !window.JSZip || !window.proj4) return areaMessage("רכיב קריאת הקבצים לא נטען. רעננו את הדף ונסו שוב.");
+    try {
+      var flat = await expandFiles(fileList), multi = [], text = function (f) { return new TextDecoder("utf-8").decode(f.buf); };
+      flat.forEach(function (f) {
+        if (/\.shp$/.test(f.name)) {
+          var prj = flat.find(function (x) { return x.name === f.name.slice(0, -4) + ".prj"; });
+          multi = multi.concat(reproject(parseShp(f.buf), prj ? text(prj) : null));
+        } else if (/\.kml$/.test(f.name)) multi = multi.concat(parseKml(text(f)));
+        else if (/\.(geojson|json)$/.test(f.name)) multi = multi.concat(parseGeojson(text(f)));
+      });
+      if (!multi.length) return areaMessage("לא נמצאו פוליגונים בקובץ. אפשר לטעון ZIP של Shapefile, קובץ SHP עם ה-PRJ שלו, KML, KMZ או GeoJSON.");
+      setArea(multi);
+    } catch (e) {
+      areaMessage(e && e.message === "crs" ? "לא זוהתה מערכת הקואורדינטות של הקובץ. צרפו את קובץ ה-PRJ או שמרו ברשת ישראל החדשה או ב-WGS84."
+                                           : "לא ניתן לקרוא את הקובץ. בדקו שהוא ZIP של Shapefile, KML, KMZ או GeoJSON.");
+    }
+  }
+
+  // ---------- data ----------
+  function setData(doc) {
+    statusColors = (doc.meta && doc.meta.status_colors) || {};
+    generatedAt = doc.meta && doc.meta.generated_at;
+    features = (doc.features || []).filter(function (f) { return f.geometry; }).map(function (f) {
+      f.multi = polygons(f.geometry);
+      f.bbox = multiBbox(f.multi);
+      f.m2 = multiArea(f.multi) || 1;
+      f.layer = L.geoJSON(f, { interactive: false, style: styleOf });
+      return f;
+    }).sort(function (a, b) { return b.m2 - a.m2; });
+    if (generatedAt) {
+      var d = new Date(generatedAt);
+      $("updated").textContent = "עודכן " + d.toLocaleDateString("he-IL") + " בשעה " +
+        d.toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" });
+    }
+    FACETS.forEach(function (fc) {   // drop selections that no longer exist in the data
+      var present = new Set();
+      features.forEach(function (f) { fc.get(f.properties).forEach(function (v) { present.add(v); }); });
+      filters[fc.key].forEach(function (v) { if (!present.has(v)) filters[fc.key].delete(v); });
+    });
+    if (area) area.results = computeResults(area.geom, area.m2, area.bbox);
+    closePop();
+    buildSort();
+    apply();
+    if (selectedId) select(selectedId, true);
+  }
+  function load(first) {
+    return fetch(DATA_URL + "?t=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (doc) {
+        $("notice").hidden = true;
+        if (first || (doc.meta && doc.meta.generated_at) !== generatedAt) setData(doc);
+      })
+      .catch(function () {
+        if (!first) return;  // keep showing what we have; the next refresh tries again
+        $("summary").textContent = "";
+        $("notice").textContent = "לא ניתן לטעון את נתוני הפרויקטים. רעננו את הדף כדי לנסות שוב.";
+        $("notice").hidden = false;
+      });
+  }
+
+  // ---------- controls ----------
+  $("search").addEventListener("input", function (e) { filters.text = e.target.value.trim().toLowerCase(); apply(); });
+  $("sort").addEventListener("change", function (e) { sortMode = e.target.value; apply(); });
+  $("draw").addEventListener("click", startDraw);
+  $("draw-done").addEventListener("click", finishDraw);
+  $("draw-cancel").addEventListener("click", endDraw);
+  $("upload").addEventListener("click", function () { $("file").click(); });
+  $("file").addEventListener("change", function (e) { if (e.target.files.length) loadFiles(e.target.files); e.target.value = ""; });
+  $("area-clear").addEventListener("click", function () { clearArea(); });
+  $("fit").addEventListener("click", function () {
+    var b = L.latLngBounds([]);
+    features.forEach(function (f) { if (f.visible) b.extend([[f.bbox[1], f.bbox[0]], [f.bbox[3], f.bbox[2]]]); });
+    if (b.isValid()) map.fitBounds(b, { padding: [40, 40] });
+  });
+  $("toggle-panel").addEventListener("click", function (e) {
+    var open = document.body.classList.toggle("panel-open");
+    e.currentTarget.setAttribute("aria-expanded", String(open));
+    e.currentTarget.textContent = open ? "חזרה למפה" : "רשימה וסינון";
+    closePop();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (draw) {
+      if (e.key === "Escape") endDraw();
+      else if (e.key === "Enter") finishDraw();
+      else if (e.key === "Backspace" && draw.pts.length) {
+        draw.pts.pop();
+        var dots = draw.dots.getLayers();
+        draw.dots.removeLayer(dots[dots.length - 1]);
+        redrawDraw();
+      }
+      return;
+    }
+    if (e.key === "Escape") { if (openPop) closePop(); else select(null); }
+  });
+  // dropping a file on the map works too
+  ["dragover", "drop"].forEach(function (type) {
+    document.addEventListener(type, function (e) {
+      e.preventDefault();
+      if (type === "drop" && e.dataTransfer && e.dataTransfer.files.length) loadFiles(e.dataTransfer.files);
+    });
+  });
+
+  buildSort();
+  buildFacetButtons();
+  load(true);
+  setInterval(function () { load(false); }, REFRESH_MINUTES * 60 * 1000);
+})();
+</script>
+</body>
+</html>
