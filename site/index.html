@@ -174,14 +174,16 @@
   .leaflet-container { font: inherit; }
   .leaflet-bar a { color: var(--navy); }
   .leaflet-control-attribution { font-size: 11px; }
-  .map-tools { position: absolute; z-index: 500; top: 12px; left: 12px; display: flex; gap: 8px; }
+  .map-tools { position: absolute; z-index: 500; top: 12px; left: 12px; display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100% - 24px); }
+  .seg button .n { margin-inline-start: 5px; font: 500 11.5px var(--num); opacity: .7; }
+  .seg button[aria-pressed="true"] .n { opacity: .85; }
   .seg { display: inline-flex; padding: 3px; border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow); }
   .seg button { padding: 5px 12px; border: 0; border-radius: 6px; background: none; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--navy); }
   .seg button[aria-pressed="true"] { background: var(--navy); color: #fff; }
   .map-tools .btn { border-color: transparent; box-shadow: var(--shadow); }
 
   .legend {
-    position: absolute; z-index: 500; top: 12px; right: 12px; min-width: 196px; padding: 10px 8px 8px;
+    position: absolute; z-index: 500; bottom: 24px; left: 12px; min-width: 196px; padding: 10px 8px 8px;
     background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow);
   }
   .legend h2 { margin: 0 6px 4px; font-size: 13.5px; font-weight: 600; color: var(--muted); }
@@ -207,7 +209,8 @@
 
   /* project card */
   .detail {
-    position: absolute; z-index: 600; bottom: 24px; left: 14px; width: min(360px, calc(100% - 28px));
+    position: absolute; z-index: 600; top: 64px; right: 12px; width: min(360px, calc(100% - 24px));
+    max-height: calc(100% - 76px); overflow-y: auto;
     overflow: hidden; background: var(--panel); border-radius: 10px; box-shadow: 0 8px 30px rgba(31, 61, 77, .25);
   }
   .detail header { position: relative; padding: 14px 16px 12px; background: var(--navy); color: #fff; }
@@ -267,7 +270,8 @@
     body.panel-open .panel { transform: none; }
     .legend { display: none; }
     .draw-bar { top: 60px; }
-    .detail { bottom: 12px; left: 10px; width: calc(100% - 20px); }
+    .detail { top: auto; right: auto; bottom: 12px; left: 10px; width: calc(100% - 20px); max-height: 60%; }
+    .map-tools .btn { display: none; }
   }
   @media (prefers-reduced-motion: reduce) { .panel { transition: none; } }
 </style>
@@ -329,6 +333,7 @@
         <button data-base="streets" aria-pressed="true">מפה</button>
         <button data-base="imagery" aria-pressed="false">תצלום אוויר</button>
       </div>
+      <div class="seg" role="group" aria-label="מדינה" id="countries"></div>
       <button class="btn" id="fit">התמקדות בפרויקטים</button>
     </div>
     <section class="legend" id="legend" aria-label="מקרא סטטוסים"></section>
@@ -356,6 +361,15 @@
   var NO_STATUS = "ללא סטטוס";
   var DRAW_HINT = "לחצו על המפה כדי לסמן את גבול השטח. לחיצה כפולה מסיימת.";
   var MAX_CHIPS = 4;
+  // Country of a project, by the centre of its boundary. The map opens on DEFAULT_COUNTRY.
+  var COUNTRIES = [
+    { name: "ישראל", box: [34.2, 29.4, 35.95, 33.4] },
+    { name: "איטליה", box: [6.6, 35.4, 18.6, 47.1] },
+    { name: "ארה\"ב", box: [-125, 24, -66, 49.5] },
+    { name: "אקוודור", box: [-81.2, -5.1, -75.1, 1.5] }
+  ];
+  var OTHER_COUNTRY = "אחר";
+  var DEFAULT_COUNTRY = "ישראל";
   // Status colours in the Simplex palette: fill + outline
   var STATUS_STYLE = {
     "Ready to Delivery": { fill: "#6cbb81", line: "#3f8f57" },
@@ -378,6 +392,7 @@
   var selectedId = null;
   var filters = { text: "", year: new Set(), status: new Set(), product: new Set() };
   var sortMode = "order";
+  var country = DEFAULT_COUNTRY;   // null = all countries
   var area = null;
   var draw = null;
   var $ = function (id) { return document.getElementById(id); };
@@ -449,6 +464,10 @@
       });
     });
     return b;
+  }
+  function countryAt(x, y) {
+    var c = COUNTRIES.find(function (c) { return x >= c.box[0] && x <= c.box[2] && y >= c.box[1] && y <= c.box[3]; });
+    return c ? c.name : OTHER_COUNTRY;
   }
   function bboxOverlap(a, b) { return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1]; }
   function ringArea(c) {   // lon/lat ring on the sphere, square metres
@@ -546,6 +565,7 @@
 
   // ---------- filters ----------
   function matches(p, skipKey) {
+    if (country && p.country !== country) return false;
     if (filters.text && p.name.toLowerCase().indexOf(filters.text) === -1) return false;
     return FACETS.every(function (fc) {
       var chosen = filters[fc.key];
@@ -651,6 +671,35 @@
     $("search").value = "";
     closePop();
     apply();
+  }
+
+  // ---------- country switch ----------
+  function buildCountries() {
+    var counts = new Map();
+    features.forEach(function (f) { counts.set(f.properties.country, (counts.get(f.properties.country) || 0) + 1); });
+    if (country && !counts.has(country)) country = null;
+    var host = $("countries");
+    host.textContent = "";
+    host.hidden = counts.size < 2;
+    var options = [{ value: null, label: "הכול", n: features.length }].concat(
+      Array.from(counts.keys()).sort(function (a, b) { return (a === OTHER_COUNTRY) - (b === OTHER_COUNTRY) || counts.get(b) - counts.get(a); })
+        .map(function (c) { return { value: c, label: c, n: counts.get(c) }; }));
+    options.forEach(function (o) {
+      host.appendChild(el("button", { "aria-pressed": String(country === o.value), onclick: function () { setCountry(o.value, true); } },
+        [el("span", { text: o.label }), el("span", { class: "n", text: String(o.n) })]));
+    });
+  }
+  function setCountry(value, zoom) {
+    country = value;
+    closePop();
+    buildCountries();
+    apply();
+    if (zoom) fitVisible();
+  }
+  function fitVisible() {
+    var b = L.latLngBounds([]);
+    features.forEach(function (f) { if (f.visible) b.extend([[f.bbox[1], f.bbox[0]], [f.bbox[3], f.bbox[2]]]); });
+    if (b.isValid()) map.fitBounds(b, { padding: [40, 40], maxZoom: 15 });
   }
 
   // ---------- legend (click a status to filter by it) ----------
@@ -827,6 +876,9 @@
       layer: L.geoJSON({ type: "MultiPolygon", coordinates: geom }, { interactive: false,
         style: { color: "#1f3d4d", weight: 2.5, dashArray: "7 5", fillColor: "#1f3d4d", fillOpacity: 0.06 } }).addTo(map) };
     areaMessage("");
+    var inCountry = countryAt((bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2);
+    country = features.some(function (f) { return f.properties.country === inCountry; }) ? inCountry : null;
+    buildCountries();
     sortMode = "overlap";
     buildSort();
     $("area-idle").hidden = true;
@@ -1018,6 +1070,7 @@
       f.multi = polygons(f.geometry);
       f.bbox = multiBbox(f.multi);
       f.m2 = multiArea(f.multi) || 1;
+      f.properties.country = countryAt((f.bbox[0] + f.bbox[2]) / 2, (f.bbox[1] + f.bbox[3]) / 2);
       f.layer = L.geoJSON(f, { interactive: false, style: styleOf });
       return f;
     }).sort(function (a, b) { return b.m2 - a.m2; });
@@ -1033,6 +1086,7 @@
     });
     if (area) area.results = computeResults(area.geom, area.m2, area.bbox);
     closePop();
+    buildCountries();
     buildSort();
     apply();
     if (selectedId) select(selectedId, true);
@@ -1061,11 +1115,7 @@
   $("upload").addEventListener("click", function () { $("file").click(); });
   $("file").addEventListener("change", function (e) { if (e.target.files.length) loadFiles(e.target.files); e.target.value = ""; });
   $("area-clear").addEventListener("click", function () { clearArea(); });
-  $("fit").addEventListener("click", function () {
-    var b = L.latLngBounds([]);
-    features.forEach(function (f) { if (f.visible) b.extend([[f.bbox[1], f.bbox[0]], [f.bbox[3], f.bbox[2]]]); });
-    if (b.isValid()) map.fitBounds(b, { padding: [40, 40] });
-  });
+  $("fit").addEventListener("click", fitVisible);
   $("toggle-panel").addEventListener("click", function (e) {
     var open = document.body.classList.toggle("panel-open");
     e.currentTarget.setAttribute("aria-expanded", String(open));
