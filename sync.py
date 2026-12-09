@@ -527,10 +527,14 @@ def resolve_boundaries(projects, cache):
             print("  download failed for %s (%s): %s" % (p["id"], p["name"], e))
             continue  # not cached: tried again on the next run
         files = [{"name": f["name"], "data": blobs[f["id"]]} for f in p["files"] if blobs.get(f["id"])]
-        geoms, notes = read_aoi_files(files)
-        notes += ["%s: larger than %d MB, skipped" % (f["name"], MAX_AOI_FILE_MB)
-                  for f in p["files"] if f["id"] in blobs and blobs[f["id"]] is None]
-        geometry, area = build_boundary(geoms)
+        try:
+            geoms, notes = read_aoi_files(files)
+            notes += ["%s: larger than %d MB, skipped" % (f["name"], MAX_AOI_FILE_MB)
+                      for f in p["files"] if f["id"] in blobs and blobs[f["id"]] is None]
+            geometry, area = build_boundary(geoms)
+        except Exception as e:  # one broken boundary must not stop the whole sync
+            print("  boundary failed for %s (%s): %s" % (p["id"], p["name"], e))
+            geometry, area, notes = None, 0.0, ["boundary could not be built: %s" % e]
         cache[cache_key(p)] = {"geometry": geometry, "area_km2": area, "notes": notes}
         if n % 25 == 0:
             print("  %d / %d" % (n, len(todo)))

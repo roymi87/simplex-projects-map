@@ -19,9 +19,6 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -43,11 +40,24 @@ jobs:
           git config user.name "projects-map-sync"
           git config user.email "actions@users.noreply.github.com"
           git add cache/aoi_cache.json
-          git diff --cached --quiet || (git commit -m "Update AOI cache" && git push)
+          if ! git diff --cached --quiet; then
+            git commit -m "Update AOI cache"
+            # someone may have pushed while the sync ran: put the cache commit on top
+            git pull --rebase origin main
+            git push
+          fi
 
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site
 
+  # Deploying in its own job, as GitHub recommends for deploy-pages
+  deploy:
+    needs: sync
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
