@@ -61,6 +61,15 @@ COL_SUBMIT_DATE = "date_mkxwp899"     # תאריך הגשת ההזמנה
 COL_SUBMIT_DATE_FALLBACK = "date2"    # DP Delivery Date
 COL_AOI = "files"                     # AOI
 
+# Resolution columns (cm). A resolution is shown only when the project has the matching product:
+# (product name shown on the map, column id, words that identify the product in Products / Additional Products)
+RESOLUTIONS = [
+    ("3D", "status52", ["3D"]),                           # 3d Res
+    ("Oblique", "status41", ["Oblique"]),                 # Oblique Res
+    ("Orthophoto", "status28", ["Orthophoto", "Ortho T"]),  # Ortho Res (Ortho T = the mapi Ortho T2/T6 products)
+    ("True Ortho", "dup__of_______________1", ["True Ortho"]),  # True Ortho Res
+]
+
 # Product labels that mean the same product on different boards
 PRODUCT_ALIASES = {"3Dsim": "3D"}
 
@@ -164,7 +173,7 @@ def gql(query, variables=None, retries=4):
 
 def fetch_items():
     cols = [COL_STATUS, COL_NEW_OR_EXIST, COL_PRODUCTS, COL_EXTRA_PRODUCTS, COL_ORDER_DATE,
-            COL_ORDER_DATE_FALLBACK, COL_SUBMIT_DATE, COL_SUBMIT_DATE_FALLBACK, COL_AOI]
+            COL_ORDER_DATE_FALLBACK, COL_SUBMIT_DATE, COL_SUBMIT_DATE_FALLBACK, COL_AOI] + [r[1] for r in RESOLUTIONS]
     items = []
     for board in BOARDS:
         raw, cursor = [], None
@@ -200,6 +209,14 @@ def parse_item(it, board):
         asset = f.get("asset")
         if asset:
             files.append({"id": str(asset["id"]), "name": f.get("name") or ""})
+    products = split_labels(text(COL_PRODUCTS))
+    extra = split_labels(text(COL_EXTRA_PRODUCTS))
+    resolution = []
+    for product, col, words in RESOLUTIONS:
+        value = text(col)
+        has_product = any(w.lower() in p.lower() for p in products + extra for w in words)
+        if value and has_product:
+            resolution.append({"product": product, "cm": value})
     return {
         "id": str(it["id"]),
         "board_id": board["id"],
@@ -208,8 +225,9 @@ def parse_item(it, board):
         "created": it.get("created_at") or "",
         "status": text(COL_STATUS),
         "new_or_exist": text(COL_NEW_OR_EXIST),
-        "products": split_labels(text(COL_PRODUCTS)),
-        "extra": split_labels(text(COL_EXTRA_PRODUCTS)),
+        "products": products,
+        "extra": extra,
+        "resolution": resolution,
         "order": text(COL_ORDER_DATE)[:10] or text(COL_ORDER_DATE_FALLBACK)[:10],
         "submitted": text(COL_SUBMIT_DATE)[:10] or text(COL_SUBMIT_DATE_FALLBACK)[:10],
         "files": files,
@@ -578,6 +596,7 @@ def build_feature(p, entry):
             "status": p["status"],
             "products": p["products"],
             "extra": p["extra"],
+            "resolution": p["resolution"],
             "order": p["order"] or None,
             "submitted": p["submitted"] or None,
             "area_km2": entry["area_km2"],

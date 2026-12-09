@@ -228,11 +228,12 @@ def test_end_to_end():
             c["files"] = [{"name": n, "asset": {"id": a, "file_extension": os.path.splitext(n)[1]}} for a, n in files]
         return c
 
-    def raw(id_, name, status, shelf, products, extra, order, order_old, sub, sub_old, files):
+    def raw(id_, name, status, shelf, products, extra, order, order_old, sub, sub_old, files, res=None):
+        res = res or {}
         return {"id": str(id_), "name": name, "created_at": "2026-01-01T00:00:%02dZ" % id_, "column_values": [
             col("status", status), col("status5", shelf), col("dropdown3", products), col("dropdown", extra),
             col("date_mkxwkebk", order), col("date_1", order_old), col("date_mkxwp899", sub), col("date2", sub_old),
-            col("files", "", files)]}
+            col("files", "", files)] + [col(c, v) for c, v in res.items()]}
 
     blobs = {
         "a1": shp_zip("k_ono_3d", [K_ONO]),
@@ -246,10 +247,12 @@ def test_end_to_end():
         "a9": shp_zip("gezer", [RISHON_BOX]),
     }
     board = [
-        raw(1, "קריית אונו - צילומים 2026", "Ready to Delivery", "New Flight", "3D, Orthophoto, Oblique", "True Ortho", "2026-09-03", "2026-09-03", "2026-11-25", "2026-11-25", [("a1", "K_ONO_3D.zip")]),
+        raw(1, "קריית אונו - צילומים 2026", "Ready to Delivery", "New Flight", "3D, Orthophoto, Oblique", "True Ortho", "2026-09-03", "2026-09-03", "2026-11-25", "2026-11-25", [("a1", "K_ONO_3D.zip")],
+            res={"status52": "3", "status41": "5", "status28": "", "dup__of_______________1": "5"}),
         raw(2, "קריית אונו - צילומים 2026 (copy)", "Ready to Delivery", "New Flight", "3D", "", "2026-09-03", "", "", "", [("a1", "K_ONO_3D.zip")]),
         raw(3, "חיפה 2025", "Ready to Delivery", "New Flight", "3D", "", "", "2025-11-23", "", "2026-03-30", [("a2", "gv_haifa_2023_plt.zip")]),
-        raw(4, "איטליה 2025 - Urbino East", "Delivered", "New Flight", "3D", "", "2025-11-06", "", "2025-12-04", "", [("a3", "Urbino.kml")]),
+        raw(4, "איטליה 2025 - Urbino East", "Delivered", "New Flight", "3D", "", "2025-11-06", "", "2025-12-04", "", [("a3", "Urbino.kml")],
+            res={"status52": "2.5", "status41": "7.5", "status28": "10"}),
         raw(5, "עספיא 2025", "Data Processing", "New Flight", "3D", "", "2025-11-03", "", "", "", [("a5", "שטח שיפוט.dwg"), ("a4", "USFIA.zip")]),
         raw(6, "הוד השרון - 2024", "Interpretation", "New Flight", "Orthophoto", "", "2024-03-26", "", "", "", [("a6", "HOD_HASHARON_TZENZURA.zip")]),
         raw(7, "עיריית ראשון לציון - 2025", "Flight Pipeline", "New Flight", "3D", "", "2025-11-02", "", "", "", [("a7", "RISHON.zip")]),
@@ -301,6 +304,10 @@ def test_end_to_end():
     assert ono["products"] == ["3D", "Orthophoto", "Oblique"] and ono["extra"] == ["True Ortho"]
     assert ono["order"] == "2026-09-03" and ono["submitted"] == "2026-11-25" and ono["status"] == "Ready to Delivery"
     assert ono["url"].endswith("/boards/4762701524/pulses/1") and 7 < ono["area_km2"] < 10, ono
+    # resolution only for ordered products, and only when filled (ortho is ordered but its resolution is empty)
+    assert ono["resolution"] == [{"product": "3D", "cm": "3"}, {"product": "Oblique", "cm": "5"}, {"product": "True Ortho", "cm": "5"}], ono["resolution"]
+    # Urbino ordered only 3D: the oblique and ortho values on its row are not shown
+    assert by_name["איטליה 2025 - Urbino East"]["properties"]["resolution"] == [{"product": "3D", "cm": "2.5"}]
     haifa = by_name["חיפה 2025"]["properties"]
     assert haifa["order"] == "2025-11-23" and haifa["submitted"] == "2026-03-30", "date fallbacks"
     assert by_name["איטליה 2025 - Urbino East"]["geometry"]["type"] == "MultiPolygon"

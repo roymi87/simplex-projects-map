@@ -233,6 +233,9 @@
   .detail .chips { margin-top: 0; }
   .detail .chip { background: var(--mint-soft); }
   .detail .chip.extra { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .res { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 3px 14px; }
+  .res span:nth-child(odd) { direction: ltr; text-align: right; }
+  .res b { font: 600 14px var(--num); }
   .detail .overlap { margin: -4px 0 14px; padding: 8px 10px; border-radius: 6px; background: var(--paper); font-size: 14px; }
   .detail .overlap b { font-family: var(--num); font-weight: 600; }
   .detail a.open {
@@ -833,6 +836,7 @@
       el("dl", {}, [
         el("dt", { text: "מוצרים" }), el("dd", {}, [p.products.length ? chips(p.products) : el("span", { text: "לא הוזנו" })]),
         p.extra.length ? el("dt", { text: "מוצרים נוספים" }) : null, p.extra.length ? el("dd", {}, [chips(p.extra, 0, "extra")]) : null,
+        resolutionList(p) ? el("dt", { text: "רזולוציה" }) : null, resolutionList(p),
         el("dt", { text: "נכנס כהזמנה" }), el("dd", { class: "num", text: fmtDate(p.order) }),
         el("dt", { text: "הוגש" }), el("dd", { class: p.submitted ? "num" : "", text: p.submitted ? fmtDate(p.submitted) : "טרם הוגש" }),
         el("dt", { text: "שטח" }), el("dd", { class: "num", text: fmtKm2(f.m2) })
@@ -850,6 +854,19 @@
     body.appendChild(el("a", { class: "open", href: p.url, target: "_blank", rel: "noopener", text: "פתיחה במאנדיי" }));
     card.appendChild(body);
     card.hidden = false;
+  }
+
+  function resolutionList(p) {
+    if (!p.resolution || !p.resolution.length) return null;
+    var box = el("dd", { class: "res" });
+    p.resolution.forEach(function (r) {
+      var v = el("span");
+      v.appendChild(el("b", { text: r.cm }));
+      v.appendChild(document.createTextNode(" ס\"מ"));
+      box.appendChild(el("span", { text: r.product }));
+      box.appendChild(v);
+    });
+    return box;
   }
 
   // ---------- area check ----------
