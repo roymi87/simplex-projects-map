@@ -1,0 +1,100 @@
+/* Copied by tools/update_brand.py from simplex-brand 1.0.0. Do not edit; run the script again.
+   Fonts are served from ./fonts instead of Google Fonts. */
+@font-face { font-family: 'Assistant'; src: url('fonts/assistant-400.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Assistant'; src: url('fonts/assistant-600.woff2') format('woff2'); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Assistant'; src: url('fonts/assistant-700.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Poppins'; src: url('fonts/poppins-400.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Poppins'; src: url('fonts/poppins-500.woff2') format('woff2'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Poppins'; src: url('fonts/poppins-600.woff2') format('woff2'); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Poppins'; src: url('fonts/poppins-700.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+
+/* Simplex3D brand tokens — GENERATED from simplex_brand/tokens.py. Do not edit by hand. */
+/* Fonts: Assistant + Poppins load from Google Fonts below (free, OFL).
+   PP Formula is print/PDF-only unless Simplex holds a web license -> headlines fall back to Poppins 700. */
+
+:root {
+  --sx-simplex-green: #C0F3D1;
+  --sx-mischka: #1F3D4D;
+  --sx-seasalt: #EEEEEE;
+  --sx-bunker: #16232B;
+  --sx-de-york: #6CBB81;
+  --sx-white: #FFFFFF;
+  --sx-black: #000000;
+
+  --sx-bg: #FFFFFF;
+  --sx-surface: #EEEEEE;
+  --sx-surface-strong: #C0F3D1;
+  --sx-text: #1F3D4D;
+  --sx-text-strong: #16232B;
+  --sx-text-muted: rgba(31,61,77,0.80);
+  --sx-border: rgba(31,61,77,0.15);
+  --sx-accent: #C0F3D1;
+  --sx-accent-line: #6CBB81;
+  --sx-on-accent: #16232B;
+
+  --sx-font-he: 'Assistant', 'Arial Hebrew', Arial, sans-serif;
+  --sx-font-body: 'Poppins', 'Assistant', Arial, sans-serif;
+  --sx-font-display: 'Poppins', 'Assistant', Arial, sans-serif; /* swap to 'PP Formula' only with a web license */
+  --sx-font-3d: 'Simplex', 'Poppins', sans-serif;
+  --sx-text-display: 56px;
+  --sx-text-h1: 40px;
+  --sx-text-h2: 28px;
+  --sx-text-h3: 20px;
+  --sx-text-body: 16px;
+  --sx-text-small: 14px;
+  --sx-text-caption: 12px;
+  --sx-radius-none: 0px;
+  --sx-radius-sm: 4px;
+  --sx-radius-md: 8px;
+  --sx-radius-card: 16px;
+  --sx-radius-pill: 999px;
+  --sx-space-0: 0px;
+  --sx-space-1: 4px;
+  --sx-space-2: 8px;
+  --sx-space-3: 12px;
+  --sx-space-4: 16px;
+  --sx-space-5: 24px;
+  --sx-space-6: 32px;
+  --sx-space-7: 48px;
+  --sx-space-8: 64px;
+  --sx-space-9: 96px;
+}
+
+[data-theme='dark'], .sx-dark {
+  --sx-bg: #16232B;
+  --sx-surface: #1F3D4D;
+  --sx-surface-strong: #1F3D4D;
+  --sx-text: #FFFFFF;
+  --sx-text-strong: #C0F3D1;
+  --sx-text-muted: rgba(238,238,238,0.80);
+  --sx-border: rgba(192,243,209,0.20);
+  --sx-accent: #C0F3D1;
+  --sx-accent-line: #C0F3D1;
+  --sx-on-accent: #16232B;
+}
+
+/* Base */
+html[dir='rtl'], [lang='he'] { font-family: var(--sx-font-he); }
+body { font-family: var(--sx-font-body); color: var(--sx-text); background: var(--sx-bg); line-height: 1.5; }
+[dir='rtl'] body, body[dir='rtl'] { font-family: var(--sx-font-he); }
+h1, h2, h3 { color: var(--sx-text-strong); line-height: 1.15; }
+h1 { font: 700 var(--sx-text-h1)/1.15 var(--sx-font-display); }
+[dir='rtl'] h1, [dir='rtl'] h2, [dir='rtl'] h3 { font-family: var(--sx-font-he); }
+
+/* Components */
+.sx-btn { display:inline-flex; align-items:center; gap:8px; padding:10px 22px; border-radius:var(--sx-radius-pill);
+  font-weight:600; border:1.5px solid transparent; cursor:pointer; transition:filter .15s; }
+.sx-btn:hover { filter:brightness(.96); }
+.sx-btn--primary { background:var(--sx-simplex-green); color:var(--sx-bunker); }
+.sx-btn--dark { background:var(--sx-bunker); color:var(--sx-white); }
+.sx-btn--outline { background:transparent; color:var(--sx-text); border-color:currentColor; }
+.sx-card { background:var(--sx-bg); border:1px solid var(--sx-border); border-radius:var(--sx-radius-card); padding:var(--sx-space-5); }
+.sx-card--soft { background:var(--sx-surface); border-color:transparent; }
+.sx-pill { display:inline-block; padding:2px 12px; border-radius:var(--sx-radius-pill); background:var(--sx-simplex-green); color:var(--sx-bunker); font-size:var(--sx-text-small); font-weight:600; }
+.sx-table { width:100%; border-collapse:collapse; }
+.sx-table th { background:var(--sx-bunker); color:var(--sx-simplex-green); font-weight:600; text-align:start; padding:8px 12px; }
+.sx-table td { padding:8px 12px; border-bottom:1px solid var(--sx-border); }
+.sx-table tr:nth-child(even) td { background:var(--sx-seasalt); }
+.sx-band--mint { background:var(--sx-simplex-green); color:var(--sx-bunker); }
+.sx-band--dark { background:var(--sx-bunker); color:var(--sx-white); }
+.sx-band--soft { background:var(--sx-seasalt); color:var(--sx-mischka); }

@@ -224,6 +224,8 @@ def test_end_to_end():
     """Full main() with the monday API and downloads replaced by local data."""
     def col(cid, text, files=None):
         c = {"id": cid, "text": text}
+        if cid == "mirror57":
+            c = {"id": cid, "text": None, "display_value": text}
         if files is not None:
             c["files"] = [{"name": n, "asset": {"id": a, "file_extension": os.path.splitext(n)[1]}} for a, n in files]
         return c
@@ -248,7 +250,8 @@ def test_end_to_end():
     }
     board = [
         raw(1, "קריית אונו - צילומים 2026", "Ready to Delivery", "New Flight", "3D, Orthophoto, Oblique", "True Ortho", "2026-09-03", "2026-09-03", "2026-11-25", "2026-11-25", [("a1", "K_ONO_3D.zip")],
-            res={"status52": "3", "status41": "5", "status28": "", "dup__of_______________1": "5"}),
+            res={"status52": "3", "status41": "5", "status28": "", "dup__of_______________1": "5",
+                 "mirror57": "2026-06-24, 2026-04-24, 2026-06-13, 2026-04-24"}),
         raw(2, "קריית אונו - צילומים 2026 (copy)", "Ready to Delivery", "New Flight", "3D", "", "2026-09-03", "", "", "", [("a1", "K_ONO_3D.zip")]),
         raw(3, "חיפה 2025", "Ready to Delivery", "New Flight", "3D", "", "", "2025-11-23", "", "2026-03-30", [("a2", "gv_haifa_2023_plt.zip")]),
         raw(4, "איטליה 2025 - Urbino East", "Delivered", "New Flight", "3D", "", "2025-11-06", "", "2025-12-04", "", [("a3", "Urbino.kml")],
@@ -308,6 +311,10 @@ def test_end_to_end():
     assert ono["resolution"] == [{"product": "3D", "cm": "3"}, {"product": "Oblique", "cm": "5"}, {"product": "True Ortho", "cm": "5"}], ono["resolution"]
     # Urbino ordered only 3D: the oblique and ortho values on its row are not shown
     assert by_name["איטליה 2025 - Urbino East"]["properties"]["resolution"] == [{"product": "3D", "cm": "2.5"}]
+    # flight dates: unique and in date order; no linked flight gives an empty list
+    assert ono["flights"] == ["2026-04-24", "2026-06-13", "2026-06-24"], ono["flights"]
+    assert by_name["חיפה 2025"]["properties"]["flights"] == []
+    assert "status_colors" not in out["meta"]
     haifa = by_name["חיפה 2025"]["properties"]
     assert haifa["order"] == "2025-11-23" and haifa["submitted"] == "2026-03-30", "date fallbacks"
     assert by_name["איטליה 2025 - Urbino East"]["geometry"]["type"] == "MultiPolygon"

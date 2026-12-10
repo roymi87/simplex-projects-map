@@ -60,6 +60,7 @@ COL_ORDER_DATE_FALLBACK = "date_1"    # Order Date
 COL_SUBMIT_DATE = "date_mkxwp899"     # תאריך הגשת ההזמנה
 COL_SUBMIT_DATE_FALLBACK = "date2"    # DP Delivery Date
 COL_AOI = "files"                     # AOI
+COL_FLIGHT_DATES = "mirror57"         # Flight Date: dates of the flights linked in "Flights" (connect_boards4)
 
 # Resolution columns (cm). A resolution is shown only when the project has the matching product:
 # (product name shown on the map, column id, words that identify the product in Products / Additional Products)
@@ -88,19 +89,6 @@ AOI_SKIP_NAME_PATTERNS = ["tzenzura", "tsenzura", "censor", "צנזור"]
 # Geometry
 SIMPLIFY_TOLERANCE_M = 3
 MAX_AOI_FILE_MB = 50
-
-# Colours of Project General Status, as on the board
-STATUS_COLORS = {
-    "Pending Order": "#c4c4c4",
-    "Flight Pipeline": "#ff6d3b",
-    "Data Processing": "#e484bd",
-    "Interpretation": "#ffcb00",
-    "Sales": "#66ccff",
-    "Ready to Delivery": "#bda8f9",
-    "Delivered": "#007eb5",
-    "Rejected": "#bb3354",
-    "Accepted": "#00c875",
-}
 
 # Files
 OUTPUT_GEOJSON = os.path.join(BASE_DIR, "site", "data", "projects.geojson")
@@ -133,6 +121,7 @@ query ($board: [ID!], $cursor: String, $cols: [String!]) {
           id
           text
           ... on FileValue { files { ... on FileAssetValue { name asset { id file_extension } } } }
+          ... on MirrorValue { display_value }
         }
       }
     }
@@ -173,7 +162,8 @@ def gql(query, variables=None, retries=4):
 
 def fetch_items():
     cols = [COL_STATUS, COL_NEW_OR_EXIST, COL_PRODUCTS, COL_EXTRA_PRODUCTS, COL_ORDER_DATE,
-            COL_ORDER_DATE_FALLBACK, COL_SUBMIT_DATE, COL_SUBMIT_DATE_FALLBACK, COL_AOI] + [r[1] for r in RESOLUTIONS]
+            COL_ORDER_DATE_FALLBACK, COL_SUBMIT_DATE, COL_SUBMIT_DATE_FALLBACK, COL_AOI,
+            COL_FLIGHT_DATES] + [r[1] for r in RESOLUTIONS]
     items = []
     for board in BOARDS:
         raw, cursor = [], None
@@ -228,6 +218,7 @@ def parse_item(it, board):
         "products": products,
         "extra": extra,
         "resolution": resolution,
+        "flights": sorted(set(re.findall(r"\d{4}-\d{2}-\d{2}", (cv.get(COL_FLIGHT_DATES) or {}).get("display_value") or ""))),
         "order": text(COL_ORDER_DATE)[:10] or text(COL_ORDER_DATE_FALLBACK)[:10],
         "submitted": text(COL_SUBMIT_DATE)[:10] or text(COL_SUBMIT_DATE_FALLBACK)[:10],
         "files": files,
@@ -597,6 +588,7 @@ def build_feature(p, entry):
             "products": p["products"],
             "extra": p["extra"],
             "resolution": p["resolution"],
+            "flights": p["flights"],
             "order": p["order"] or None,
             "submitted": p["submitted"] or None,
             "area_km2": entry["area_km2"],
@@ -659,7 +651,7 @@ def main():
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     collection = {
         "type": "FeatureCollection",
-        "meta": {"generated_at": now, "boards": [b["id"] for b in BOARDS], "status_colors": STATUS_COLORS},
+        "meta": {"generated_at": now, "boards": [b["id"] for b in BOARDS]},
         "features": features,
     }
     save_json(OUTPUT_GEOJSON, collection)

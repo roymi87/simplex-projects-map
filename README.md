@@ -8,8 +8,22 @@ entered as an order and the date it was submitted.
 - `sync.py` reads the board, applies the rules below, extracts the boundary polygons
   and writes `site/data/projects.geojson`. It never changes anything on monday.
 - `site/index.html` is the map. It reloads the data every 5 minutes while open.
-  Its libraries (`site/vendor/`), fonts and logo (`site/assets/`) are served with the page, so only map tiles
-  come from outside (tile.openstreetmap.org, server.arcgisonline.com). Fonts: Assistant and Poppins (SIL OFL).
+  Its libraries (`site/vendor/`) and the Simplex brand files (`site/simplex-brand/`) are served with the
+  page, so only map tiles come from outside (tile.openstreetmap.org, server.arcgisonline.com).
+- Project card: products, resolution per ordered product, flight dates (from the flights linked in the
+  "Flights" column), order and submission dates, area.
+
+## Simplex brand
+
+The page follows the simplex-brand skill. `site/simplex-brand/` is generated from a simplex-brand
+checkout; when the brand changes, run (needs `pip install fonttools brotli`):
+
+```
+python tools/update_brand.py
+```
+
+Set `BRAND_DIR` at the top of the script (or the `SIMPLEX_BRAND_DIR` environment variable) to the
+checkout folder first.
   Filters: order year, status and products (each a checklist with live counts) plus name search.
   Area check: draw a shape on the map or load a file (zipped shapefile, SHP with its PRJ,
   KML, KMZ, GeoJSON; drag and drop works) to list the projects that overlap it, with the
